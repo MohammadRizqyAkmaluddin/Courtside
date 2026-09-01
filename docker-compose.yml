@@ -1,0 +1,101 @@
+services:
+  # 1. Database Service (MySQL)
+  mysql:
+    image: mysql:8.0
+    container_name: courtside-mysql
+    restart: always
+    environment:
+      MYSQL_ROOT_PASSWORD: root_password
+      MYSQL_DATABASE: courtside
+      MYSQL_USER: courtside_user
+      MYSQL_PASSWORD: courtside_password
+    ports:
+      - "3307:3306" # Dibuka agar lu bisa inspect database pakai DBeaver/TablePlus dari Windows
+    volumes:
+      - mysql-data:/var/lib/mysql
+    networks:
+      - courtside-network
+    healthcheck:
+      # Memastikan MySQL benar-benar siap menerima koneksi sebelum diakses app lain
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-u", "root", "-p $$MYSQL_ROOT_PASSWORD"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  # 2. Cache & Session Service (Redis)
+  redis:
+    image: redis:alpine
+    container_name: courtside-redis
+    restart: always
+    volumes:
+      - redis-data:/data
+    networks:
+      - courtside-network
+
+  # 3. Backend Service (Laravel)
+  backend:
+    build:
+      context: ./Backend
+      dockerfile: Dockerfile
+    container_name: courtside-backend
+    restart: always
+    env_file:
+      - ./Backend/.env
+    environment:
+      # Override config database & redis agar mengarah ke container internal Docker
+      - APP_URL=http://localhost
+      - DB_CONNECTION=mysql
+      - DB_HOST=mysql
+      - DB_PORT=3306
+      - DB_DATABASE=courtside
+      - DB_USERNAME=courtside_user
+      - DB_PASSWORD=courtside_password
+      - REDIS_HOST=redis
+    depends_on:
+      mysql:
+        condition: service_healthy # Hanya jalan jika MySQL sudah sehat/siap
+      redis:
+        condition: service_started
+    networks:
+      - courtside-network
+
+  # 4. Frontend Service (Nuxt)
+  frontend:
+    build:
+      context: ./Frontend
+      dockerfile: Dockerfile
+    container_name: courtside-frontend
+    restart: always
+    env_file:
+      - ./Frontend/.env
+    environment:
+      # Karena lewat Gateway, API base URL sekarang adalah port 80 (http://localhost/api)
+      - NUXT_PUBLIC_API_BASE_URL=http://localhost/api
+      - API_BASE_URL=http://localhost/api
+    depends_on:
+      - backend
+    networks:
+      - courtside-network
+
+  # 5. Reverse Proxy / Gateway (Nginx)
+  gateway:
+    image: nginx:alpine
+    container_name: courtside-gateway
+    restart: always
+    ports:
+      - "80:80" # Akses web lu lewat http://localhost
+    volumes:
+      - ./docker/gateway.conf:/etc/nginx/nginx.conf:ro
+    depends_on:
+      - frontend
+      - backend
+    networks:
+      - courtside-network
+
+volumes:
+  mysql-data: # Volume agar data database tidak hilang saat container mati
+  redis-data:
+
+networks:
+  courtside-network:
+    driver: bridge
