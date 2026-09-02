@@ -1,0 +1,16 @@
+.git
+.github
+node_modules
+vendor
+.env
+.env.testing
+tests
+phpunit.xml
+.editorconfig
+.gitattributes
+README.md
+Docker-compose*
+Dockerfile
+
+bootstrap/cache/*.php
+storage/framework/cache/data/*
