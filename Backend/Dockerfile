@@ -53,8 +53,14 @@ COPY --chown=www-data:www-data . .
 # === KITA PERBAIKI TYPO wwww-data DI SINI ===
 COPY --from=vendor --chown=www-data:www-data /app/vendor ./vendor
 
-# Set permission yang benar untuk folder writeable Laravel
-RUN chmod -R 775 storage bootstrap/cache
+# Pastikan direktori storage & bootstrap/cache dibuat terlebih dahulu
+RUN mkdir -p storage/framework/cache/data \
+             storage/framework/sessions \
+             storage/framework/views \
+             storage/logs \
+             bootstrap/cache && \
+    chown -R www-data:www-data storage bootstrap/cache && \
+    chmod -R 775 storage bootstrap/cache
 
 # Storage Link
 RUN php artisan storage:link
